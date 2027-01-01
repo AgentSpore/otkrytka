@@ -35,6 +35,33 @@
   --shadow-lift: 0 18px 44px oklch(25% 0.035 25 / 0.18);
 }
 
+/* Only the reset and layout utilities used by the buildless templates. */
+*, *::before, *::after { box-sizing: border-box; border: 0 solid currentColor; }
+html { line-height: 1.5; -webkit-text-size-adjust: 100%; }
+body, h1, h2, h3, p, figure, blockquote, ul, ol { margin: 0; }
+body { min-height: 100vh; }
+h1, h2, h3 { font-size: inherit; font-weight: inherit; }
+button, input, select, textarea {
+  font: inherit; letter-spacing: inherit; color: inherit; margin: 0; padding: 0;
+}
+button { background: transparent; cursor: pointer; }
+button:disabled { cursor: default; }
+a { color: inherit; text-decoration: inherit; }
+img, video, canvas, svg { display: block; vertical-align: middle; }
+img, video { max-width: 100%; height: auto; }
+.flex { display: flex; }
+.flex-1 { flex: 1 1 0%; }
+.gap-1 { gap: .25rem; }
+.gap-2 { gap: .5rem; }
+.py-3 { padding-block: .75rem; }
+.rounded-2xl { border-radius: var(--radius-md); }
+.border-2 { border-width: 2px; }
+#app > h1 {
+  margin: 0 auto; max-width: 820px; padding: 142px 6vw 0;
+  text-align: center; letter-spacing: -.02em;
+  font: 900 clamp(2.2rem,6vw,3.4rem)/1.05 'Fraunces', Georgia, serif;
+}
+
 /* ── Font utilities — explicit for innerHTML-injected content ──
    display = Fraunces (characterful serif) reserved for hero / titles /
    recipient / author names; everything else = Quicksand (rounded sans). */
@@ -570,6 +597,7 @@ canvas#confetti-canvas {
 }
 .ack-row input { width: 20px; height: 20px; margin-top: 1px; flex-shrink: 0; accent-color: var(--coral-dark); cursor: pointer; }
 .qr-inline { display: flex; justify-content: center; margin-top: 4px; }
+.qr-inline[hidden] { display: none; }
 .qr-inline > div, .qr-inline canvas, .qr-inline img { border-radius: 8px; }
 
 /* ── Icon-only back link on narrow board headers (no awkward wrap at 375) ── */

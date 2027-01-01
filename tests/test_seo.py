@@ -28,3 +28,17 @@ async def test_public_languages(client):
         "/embed/missing",
     ]:
         assert "noindex" in (await client.get(private)).headers.get("x-robots-tag", "")
+
+
+@pytest.mark.asyncio
+async def test_verification_and_critical_path(client):
+    for suffix in ("", "?lang=en"):
+        html = (await client.get("/" + suffix)).text
+        head = html.partition("</head>")[0]
+        marker = 'name="yandex-verification" content="'
+        assert head.count(marker) == 1
+        value = head.partition(marker)[2].partition('"')[0]
+        assert len(value) == 16 and value.isalnum()
+        assert "https://cdn.tailwindcss.com" not in html
+        assert '<script src="/vendor/' not in html.partition('<div id="app">')[0]
+        assert "<h1>" in html and "hero-reveal-1" not in html

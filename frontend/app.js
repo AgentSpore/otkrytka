@@ -429,7 +429,7 @@ const state = {
     if (requested === 'en' || requested === 'ru') return requested;
     let s = null;
     try { s = localStorage.getItem('otkrytka_lang'); } catch { /* Use the browser language. */ }
-    if (s) return s;
+    if (s === 'ru' || s === 'en') return s;
     return (navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en';
   })(),
   slug: '',
@@ -950,6 +950,7 @@ let lastRenderedLocation;
 // board previews when returning to the exact guest path that supplied them.
 const previewSelector = 'link[hreflang], meta[property^="og:"], meta[name^="twitter:"], link[rel="canonical"], link[type="application/json+oembed"]';
 const initialPath = location.pathname;
+const initialEnglishHome = initialPath === '/' && document.documentElement.lang === 'en';
 const initialPreview = [...document.head.querySelectorAll(previewSelector)];
 const publicTitle = document.title;
 const publicDescription = document.head.querySelector('meta[name="description"]')?.content;
@@ -1010,14 +1011,21 @@ function goTo(hash) { location.hash = hash; }
 function goHome() {
   wsClose();
   state.board = null;
-  history.pushState(null, '', '/');
+  const publicQuery = initialEnglishHome ? '?lang=en' : '';
+  const query = parseRoute().view === 'landing' ? location.search : publicQuery;
+  history.pushState(null, '', '/' + query);
   render();
 }
 
 async function render() {
   lastRenderedLocation = location.href;
-  document.documentElement.lang = state.lang;
   const route = parseRoute();
+  if (route.view === 'landing') {
+    // Match FastAPI's last query value, regardless of browser or saved preferences.
+    const lang = new URLSearchParams(location.search).getAll('lang').pop();
+    state.lang = lang === 'en' ? 'en' : 'ru';
+  }
+  document.documentElement.lang = state.lang;
   syncPreview(route.view);
   document.title = t(route.view === 'landing' ? 'landing_title' : 'doc_title');
   const root = document.getElementById('app');
@@ -1062,10 +1070,10 @@ function renderLanding(root) {
 
     <main class="hero-blobs" style="max-width:820px;margin:0 auto;padding:48px 6vw 80px">
       <div style="text-align:center;max-width:660px;margin:0 auto">
-        <p class="hero-reveal-1 font-display" style="color:var(--coral);font-weight:800;letter-spacing:0.06em;text-transform:uppercase;font-size:0.8rem;margin-bottom:14px">${esc(t('hero_eyebrow'))}</p>
-        <h1 class="hero-reveal-1 font-display" style="font-weight:900;font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.05;color:var(--ink);letter-spacing:-0.02em">${esc(t('hero_title'))}</h1>
-        <p class="hero-reveal-2" style="margin-top:16px;font-size:clamp(1.05rem,2.5vw,1.25rem);color:var(--muted)">${esc(t('hero_sub'))}</p>
-        <button id="start-card" type="button" class="hero-reveal-2 cta-hero" style="margin-top:24px">${esc(t('create_btn'))}</button>
+        <p class="font-display" style="color:var(--coral);font-weight:800;letter-spacing:0.06em;text-transform:uppercase;font-size:0.8rem;margin-bottom:14px">${esc(t('hero_eyebrow'))}</p>
+        <h1 class="font-display" style="font-weight:900;font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.05;color:var(--ink);letter-spacing:-0.02em">${esc(t('hero_title'))}</h1>
+        <p style="margin-top:16px;font-size:clamp(1.05rem,2.5vw,1.25rem);color:var(--muted)">${esc(t('hero_sub'))}</p>
+        <button id="start-card" type="button" class="cta-hero" style="margin-top:24px">${esc(t('create_btn'))}</button>
       </div>
 
       <!-- The outcome: a sample assembled card, shown before the form -->
@@ -2155,6 +2163,13 @@ document.getElementById('app').addEventListener('click', e => {
   if (!btn) return;
   state.lang = btn.dataset.lang;
   lsSet('otkrytka_lang', state.lang);
+  if (parseRoute().view === 'landing') {
+    const url = new URL(location.href);
+    if (state.lang === 'en') url.searchParams.set('lang', 'en');
+    else url.searchParams.delete('lang');
+    if (url.href !== location.href) location.assign(url.href);
+    return;
+  }
   render();
 });
 
@@ -2163,7 +2178,6 @@ function init() {
   // Modal state is never persisted, so a normal load starts with no modal.
   // Tear down any overlay that might have survived in the initial markup.
   clearAllModals();
-  document.documentElement.lang = state.lang;
   render();
   const rerender = () => {
     if (location.href === lastRenderedLocation) return;

@@ -147,6 +147,60 @@ async def run_real_paths(page):
     )
 
 
+async def check_landing_language(page: Page, source: str) -> None:
+    """Load actual client code without any external resources."""
+    root = "https://otkrytka.agentspore.com/"
+    path = "/?source=test"
+    for suffix, lang in [("", "ru"), ("&lang=en", "en")]:
+        canonical = root if lang == "ru" else root + "?lang=en"
+        body = (
+            f'<html lang="{lang}"><head><link rel="canonical" href="{canonical}">'
+            '</head><body><div id="app"></div></body></html>'
+        )
+        await page.route(
+            ORIGIN + path + suffix,
+            lambda route, request, body=body: route.fulfill(
+                content_type="text/html", body=body
+            ),
+        )
+    await page.goto(ORIGIN + path)
+    await page.evaluate("localStorage.setItem('otkrytka_lang', 'en')")
+    await page.add_script_tag(content=source)
+    assert await page.locator("html").get_attribute("lang") == "ru"
+    assert await page.locator("h1").evaluate(
+        "e => !e.className.includes('hero-reveal')"
+    )
+    await page.locator('[data-lang="en"]').click()
+    await page.wait_for_url(ORIGIN + path + "&lang=en")
+    await page.add_script_tag(content=source)
+    assert await page.locator("html").get_attribute("lang") == "en"
+    assert (
+        await page.locator("link[rel=canonical]").get_attribute("href")
+        == root + "?lang=en"
+    )
+    await page.locator("[data-home]").click()
+    assert page.url == ORIGIN + path + "&lang=en"
+    await page.locator('[data-lang="ru"]').click()
+    await page.wait_for_url(ORIGIN + path)
+
+
+async def check_organizer_qr(page: Page, source: str) -> None:
+    """A second click must conceal the private link despite flex layout."""
+    assets = Path(__file__).parents[1] / "frontend"
+    await page.add_style_tag(path=assets / "styles.css")
+    await page.add_script_tag(path=assets / "vendor/qrcode.min.js")
+    await page.add_script_tag(content=source)
+    await page.evaluate("showCreatedModal('synthetic', 'demo', 'Test')")
+    trigger = page.locator('[data-f="qr"]')
+    box = page.locator('[data-f="qrbox"]')
+    await trigger.click()
+    assert await box.locator("canvas, img").count() > 0
+    assert await box.is_visible()
+    assert await box.get_attribute("title") == ORIGIN + "/#/synthetic/k/demo"
+    await trigger.click()
+    assert await box.is_hidden()
+
+
 async def run(source, executable=CHROME):
     """Run extracted production functions with synthetic in-memory boundaries.
 
@@ -158,6 +212,11 @@ async def run(source, executable=CHROME):
             executable_path=executable, headless=True
         )
         try:
+            context = await browser.new_context(locale="en-US")
+            page = await context.new_page()
+            await check_landing_language(page, source)
+            await check_organizer_qr(page, source)
+            await context.close()
             for path, scenario in (
                 ("/", run_hash_routes),
                 ("/c/first", run_real_paths),
@@ -189,7 +248,7 @@ async def run(source, executable=CHROME):
             {
                 "scope": "router component; counted renderer/WS boundaries, not full app",
                 "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
-                "passed": 2,
+                "passed": 4,
                 "failed": 0,
             }
         )

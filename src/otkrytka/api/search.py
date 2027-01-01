@@ -48,11 +48,12 @@ def home(lang: str = "ru") -> HTMLResponse:
             (ROOT + '"', PAGES["en"] + '"'),
         ):
             html = html.replace(original, translation)
+    verification = '<meta name="yandex-verification" content="43990bc000d5a737">'
     alternatives = "".join(
         f'<link rel="alternate" hreflang="{code}" href="{url}">'
         for code, url in (PAGES | {"x-default": ROOT}).items()
     )
-    html = html.replace("</head>", alternatives + "</head>").replace(
+    html = html.replace("</head>", verification + alternatives + "</head>").replace(
         '<div id="app"></div>', f'<div id="app"><h1>{heading}</h1></div>'
     )
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})

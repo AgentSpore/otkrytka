@@ -93,10 +93,6 @@ class UploadFiles(StaticFiles):
 # Deliberately scoped deferrals for this first release (explicit, not oversights):
 #   - Rate limiting is enforced at the Caddy edge for otkrytka.agentspore.com
 #     (ratelimit_post + ratelimit_badua); no app-level limiter is added here.
-#   - Tailwind Play CDN (cdn.tailwindcss.com) stays as a documented residual: it is
-#     unversioned so it cannot carry an SRI hash; self-hosting Tailwind needs a
-#     build step, which is out of scope for the buildless model. The versioned libs
-#     (confetti, qrcode) are vendored same-origin under /vendor.
 #   - Automated Playwright / a11y / mobile / print coverage is deferred; a11y and
 #     mobile were verified manually against the live deploy.
 #   - Moderation, backups, export and retention are product decisions deferred for a
