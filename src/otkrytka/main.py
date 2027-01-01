@@ -8,13 +8,16 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .api import boards, pages
+from .api import boards, pages, search
 from .core.config import get_settings
 from .core.db import init_db
 from .core.frontend_assets import (
     ASSET_NAMES,
+    ASSET_PREFIX,
     HTML_CACHE_CONTROL,
     IMMUTABLE_CACHE_CONTROL,
     publish_frontend_assets,
@@ -114,7 +117,31 @@ async def lifespan(_: FastAPI):
     yield
 
 
+class BoardIndexingMiddleware:
+    """Keep shared pages and user content out of search without altering previews."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["path"].startswith(ASSET_PREFIX)
+            or scope["path"] in ("/", "/robots.txt", "/sitemap.xml", "/og-image.png")
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_private(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["X-Robots-Tag"] = "noindex, nofollow"
+            await send(message)
+
+        await self.app(scope, receive, send_private)
+
+
 app = FastAPI(title="Otkrytka", version="1.0.0", lifespan=lifespan)
+app.add_middleware(BoardIndexingMiddleware)
 
 # Reject an oversized upload body at the ASGI layer (413) before Starlette spools
 # the whole multipart body to a temp file. Added AFTER CORS below so CORS wraps
@@ -145,6 +172,7 @@ app.include_router(boards.router, prefix="/api/v1")
 # Server-rendered social-unfurl pages (/c/{slug}, /og/{slug}.png). Registered
 # BEFORE the SPA static mount below so the '/' catch-all never shadows them.
 app.include_router(pages.router)
+app.include_router(search.router)
 
 # Serve uploaded images read-only from the upload dir (created if missing so the
 # mount never fails on a fresh volume).

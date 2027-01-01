@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from playwright.async_api import async_playwright
+from playwright.async_api import Page, async_playwright
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ORIGIN = "http://127.0.0.1:19473"
@@ -105,14 +105,39 @@ async def run_hash_routes(page):
     )
 
 
+BOARD_HEAD = """
+<title>Public greeting card</title>
+<meta name="description" content="Public description">
+<meta property="og:title" content="Private recipient">
+<meta property="og:url" content="https://otkrytka.agentspore.com/c/first">
+<meta property="og:image" content="https://otkrytka.agentspore.com/og/first.png">
+<meta name="twitter:description" content="Private recipient">
+<link rel="alternate" type="application/json+oembed" href="/oembed?url=first">
+"""
+
+
+async def check_public_head(page: Page) -> None:
+    head = await page.locator("head").inner_html()
+    assert "Private recipient" not in head
+    assert "/c/first" not in head and "/og/first" not in head
+    assert await page.locator('head link[type="application/json+oembed"]').count() == 0
+    url = "https://otkrytka.agentspore.com/"
+    assert await page.locator('link[rel="canonical"]').get_attribute("href") == url
+    assert await page.locator('meta[property="og:url"]').get_attribute("content") == url
+
+
 async def run_real_paths(page):
     """Cover real guest routes and history entries created by goHome."""
     assert await page.evaluate("parseRoute()") == {"view": "board", "slug": "first"}
     assert await page.evaluate("counts.boards") == 1
+    assert "Private recipient" in await page.locator("head").inner_html()
     await page.evaluate("goHome()")
+    await check_public_head(page)
     await transition(page, "history.back()", 1, "popstate")
     assert await page.evaluate("parseRoute().slug") == "first"
+    assert "Private recipient" in await page.locator("head").inner_html()
     await transition(page, "history.forward()", 1, "popstate")
+    await check_public_head(page)
     assert await page.evaluate("parseRoute().view") == "landing"
     await transition(page, "goTo('#/second')", 1)
     await page.evaluate("goHome()")
@@ -146,7 +171,8 @@ async def run(source, executable=CHROME):
                         route.fulfill(
                             status=200,
                             content_type="text/html",
-                            body='<main id="app"></main>',
+                            body=(BOARD_HEAD if path == "/c/first" else "")
+                            + '<main id="app"></main>',
                         )
                         if route.request.url == ORIGIN + path
                         else route.abort()

@@ -49,6 +49,7 @@ const STR = {
     form_lead: "Ready? Make yours",
 
     // Header / board
+    landing_title: "Online group greeting card without signup — Otkrytka",
     doc_title: "Otkrytka · Warm words, together",
     brand: "Otkrytka",
     home_link: "Home",
@@ -242,6 +243,7 @@ const STR = {
     form_lead: "Готовы? Соберите свою",
 
     // Header / board
+    landing_title: "Коллективная открытка онлайн без регистрации — Открытка",
     doc_title: "Открытка · Тёплые слова вскладчину",
     brand: "Открытка",
     home_link: "На главную",
@@ -423,6 +425,8 @@ function fmtRevealAt(iso) {
 // ─── State ─────────────────────────────────────────────────────────────────
 const state = {
   lang: (() => {
+    const requested = new URLSearchParams(location.search).get('lang');
+    if (requested === 'en' || requested === 'ru') return requested;
     let s = null;
     try { s = localStorage.getItem('otkrytka_lang'); } catch (_) {}
     if (s) return s;
@@ -946,6 +950,42 @@ function resizeImage(file, maxDim = 1600) {
 
 // ─── Routing ─────────────────────────────────────────────────────────────────
 let lastRenderedLocation;
+// A history transition keeps the original document. Only restore server-rendered
+// board previews when returning to the exact guest path that supplied them.
+const previewSelector = 'link[hreflang], meta[property^="og:"], meta[name^="twitter:"], link[rel="canonical"], link[type="application/json+oembed"]';
+const initialPath = location.pathname;
+const initialPreview = [...document.head.querySelectorAll(previewSelector)];
+const publicTitle = document.title;
+const publicDescription = document.head.querySelector('meta[name="description"]')?.content;
+
+function syncPreview(view) {
+  const home = view === 'landing';
+  const original = location.pathname === initialPath &&
+    (home || (!location.hash && (view === 'board' || view === 'embed')));
+  document.head.querySelectorAll(previewSelector).forEach(node => node.remove());
+  if (original) {
+    document.head.append(...initialPreview);
+  } else if (home) {
+    const url = 'https://otkrytka.agentspore.com/';
+    const canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    canonical.href = url;
+    document.head.append(canonical);
+    const image = url + 'og-image.png';
+    for (const [key, content] of Object.entries({
+      'og:type': 'website', 'og:locale': 'ru_RU', 'og:site_name': 'Открытка',
+      'og:title': publicTitle, 'og:description': publicDescription, 'og:url': url,
+      'og:image': image, 'og:image:width': '2400', 'og:image:height': '1260',
+      'twitter:card': 'summary_large_image', 'twitter:title': publicTitle,
+      'twitter:description': publicDescription, 'twitter:image': image,
+    })) {
+      const meta = document.createElement('meta');
+      meta.setAttribute(key.startsWith('og:') ? 'property' : 'name', key);
+      meta.content = content;
+      document.head.append(meta);
+    }
+  }
+}
 /** Parse the route. The hash forms — `#/slug`, `#/slug/k/<token>`,
  *  `#/slug/deliver` — take precedence (organizer + deliver deep links keep
  *  working). Otherwise the real guest path `/c/{slug}` renders the board so a
@@ -981,8 +1021,9 @@ function goHome() {
 async function render() {
   lastRenderedLocation = location.href;
   document.documentElement.lang = state.lang;
-  document.title = t('doc_title'); // keep the browser tab title in sync with the UI language
   const route = parseRoute();
+  syncPreview(route.view);
+  document.title = t(route.view === 'landing' ? 'landing_title' : 'doc_title');
   const root = document.getElementById('app');
 
   if (route.view === 'manage') {
