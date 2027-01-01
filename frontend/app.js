@@ -419,7 +419,7 @@ function fmtRevealAt(iso) {
   try {
     return new Date(iso).toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US',
       { dateStyle: 'medium', timeStyle: 'short' });
-  } catch (_) { return iso; }
+  } catch { return iso; }
 }
 
 // ─── State ─────────────────────────────────────────────────────────────────
@@ -428,7 +428,7 @@ const state = {
     const requested = new URLSearchParams(location.search).get('lang');
     if (requested === 'en' || requested === 'ru') return requested;
     let s = null;
-    try { s = localStorage.getItem('otkrytka_lang'); } catch (_) {}
+    try { s = localStorage.getItem('otkrytka_lang'); } catch { /* Use the browser language. */ }
     if (s) return s;
     return (navigator.language || '').toLowerCase().startsWith('ru') ? 'ru' : 'en';
   })(),
@@ -475,7 +475,7 @@ async function applyObserverRefresh(slug) {
     const paint = state.embed ? paintEmbed : paintBoard;
     paint(document.getElementById('app'), slug, { animateNew: true });
     window.scrollTo({ top: scrollY, behavior: 'instant' });
-  } catch (_) {
+  } catch {
     // WS refresh failure is non-fatal.
   }
 }
@@ -520,7 +520,7 @@ function wsConnect(slug) {
   let sock;
   try {
     sock = new WebSocket(wsUrl(slug));
-  } catch (_) {
+  } catch {
     return; // browser/proxy without WS — degrade silently
   }
   ws.socket = sock;
@@ -534,7 +534,7 @@ function wsConnect(slug) {
   sock.addEventListener('message', e => {
     if (!ws.active || ws.socket !== sock) return;
     let msg;
-    try { msg = JSON.parse(e.data); } catch (_) { return; }
+    try { msg = JSON.parse(e.data); } catch { return; }
     if (msg.type === 'hello') return;
     if (msg.type === 'changed') {
       clearTimeout(ws.debounceTimer);
@@ -568,7 +568,7 @@ function wsClose() {
   clearTimeout(ws.debounceTimer);
   ws.pendingRefresh = false;
   if (ws.socket) {
-    try { ws.socket.close(); } catch (_) {}
+    try { ws.socket.close(); } catch { /* The socket may already be closed. */ }
     ws.socket = null;
   }
   ws.slug = null;
@@ -681,15 +681,11 @@ async function uploadImage(slug, blob, filename) {
 
 // ─── Local storage helpers (safe: private mode / disabled storage must not break) ─
 function lsGet(key) {
-  try { return localStorage.getItem(key); } catch (_) { return null; }
+  try { return localStorage.getItem(key); } catch { return null; }
 }
 function lsSet(key, val) {
-  try { localStorage.setItem(key, val); return true; } catch (_) { return false; }
+  try { localStorage.setItem(key, val); return true; } catch { return false; }
 }
-function lsRemove(key) {
-  try { localStorage.removeItem(key); } catch (_) {}
-}
-
 function getMyName(slug) { return lsGet(`otkrytka_me_${slug}`) || ''; }
 function setMyName(slug, name) { lsSet(`otkrytka_me_${slug}`, name); }
 function getOrgToken(slug) { return lsGet(`otkrytka_org_${slug}`) || ''; }
@@ -782,9 +778,9 @@ function getConfettiEl() {
   return _confettiEl;
 }
 function fireConfetti() {
-  if (typeof confetti === 'undefined') return;
+  if (typeof window.confetti === 'undefined') return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const c = confetti.create(getConfettiEl(), { resize: true, useWorker: false });
+  const c = window.confetti.create(getConfettiEl(), { resize: true, useWorker: false });
   // Festive gift palette — rose, warm gold, lilac, mint
   const warm = ['#C93B57', '#E39A3D', '#F0C85A', '#C79AD6', '#7FCBB0'];
   c({ particleCount: 140, spread: 90, origin: { y: 0.5 }, colors: warm });
@@ -817,7 +813,7 @@ function clearAllModals() {
   // Settle the pending caller promise (resolve null) BEFORE ripping the DOM out,
   // so a 2nd openModal firing before the 1st settled never leaves an `await` hung.
   // The caller's resolver is idempotent, so a later real resolve still wins.
-  if (prev && prev.onDismiss) { try { prev.onDismiss(); } catch (_) {} }
+  if (prev && prev.onDismiss) { try { prev.onDismiss(); } catch { /* A previous dialog must not block opening this one. */ } }
   // Defensive: remove every overlay in the DOM (guarantees .modal-card count 0),
   // not just the tracked one, in case anything ever slipped past the manager.
   document.querySelectorAll('.modal-overlay').forEach(o => o.remove());
@@ -867,7 +863,7 @@ function showConfirmModal(message, opts) {
     const doCancel = () => { finish(false); close(); };
     card.querySelector('[data-action="confirm"]').addEventListener('click', doConfirm);
     card.querySelector('[data-action="cancel"]').addEventListener('click', doCancel);
-    setTimeout(() => { try { card.querySelector('[data-action="confirm"]').focus(); } catch (_) {} }, 30);
+    setTimeout(() => { try { card.querySelector('[data-action="confirm"]').focus(); } catch { /* The dialog may have been dismissed. */ } }, 30);
   });
 }
 
@@ -910,7 +906,7 @@ function showFieldError(errEl, fieldEl, msg) {
   if (errEl) { errEl.textContent = '⚠ ' + msg; errEl.hidden = false; }
   if (fieldEl) {
     fieldEl.classList.add('invalid');
-    try { fieldEl.focus(); } catch (_) {}
+    try { fieldEl.focus(); } catch { /* Focus is optional on mobile browsers. */ }
   }
 }
 function clearFieldError(errEl, fieldEl) {
@@ -1233,12 +1229,12 @@ function downloadOrganizerLink(slug, manageUrl, title) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (_) { showToast(t('err_generic')); }
+  } catch { showToast(t('err_generic')); }
 }
 
 async function copyToClipboard(text) {
   try { await navigator.clipboard.writeText(text); showToast(t('copy_done'), 1400); return true; }
-  catch (_) { return false; }
+  catch { return false; }
 }
 
 // ─── Created modal (organizer link surfaced + forced acknowledgment) ──────────
@@ -1356,7 +1352,7 @@ async function renderBoard(root, slug) {
   root.innerHTML = `<div style="max-width:720px;margin:60px auto;text-align:center;color:var(--muted)" class="font-display">${esc(t('loading'))}</div>`;
   try {
     state.board = await fetchBoard(slug);
-  } catch (e) {
+  } catch {
     root.innerHTML = `
       <div style="max-width:520px;margin:80px auto;text-align:center;padding:0 6vw">
         <p class="font-display" style="font-size:1.2rem;font-weight:800;color:var(--ink)">${esc(t('err_not_found'))}</p>
@@ -1530,7 +1526,7 @@ function wireBoard(root, slug) {
 
   const copyBtn = root.querySelector('[data-copy-share]');
   if (copyBtn) copyBtn.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(su.url); } catch (_) {}
+    try { await navigator.clipboard.writeText(su.url); } catch { /* The share sheet remains available. */ }
     copyBtn.classList.add('copied');
     copyBtn.textContent = `✓ ${t('copy_done')}`;
     setTimeout(() => { copyBtn.classList.remove('copied'); copyBtn.innerHTML = `🔗 ${esc(t('copy_link'))}`; }, 1600);
@@ -1650,11 +1646,11 @@ async function refreshBoard(root, slug) {
 /** Render a QR code for `url` into `box`, degrading to the plain URL text if the
  *  qrcode library failed to load (e.g. blocked CDN + SRI mismatch). */
 function renderQrInto(box, url, size = 220) {
-  if (typeof QRCode !== 'undefined') {
+  if (typeof window.QRCode !== 'undefined') {
     try {
-      new QRCode(box, { text: url, width: size, height: size, colorDark: '#33202b', colorLight: '#fdf6ee' });
+      new window.QRCode(box, { text: url, width: size, height: size, colorDark: '#33202b', colorLight: '#fdf6ee' });
       return;
-    } catch (_) { /* fall through to text */ }
+    } catch { /* fall through to text */ }
   }
   box.innerHTML = `<span style="color:var(--muted);word-break:break-all">${esc(url)}</span>`;
 }
@@ -1688,7 +1684,7 @@ function showEmbedModal(slug) {
   const ta = card.querySelector('[data-f="code"]');
   card.querySelector('[data-f="copy"]').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(snippet); showToast(t('embed_copied'), 1600); }
-    catch (_) { ta.focus(); ta.select(); }
+    catch { ta.focus(); ta.select(); }
   });
 }
 
@@ -1699,7 +1695,7 @@ async function renderEmbed(root, slug) {
   root.innerHTML = `<div style="max-width:720px;margin:48px auto;text-align:center;color:var(--muted)" class="font-display">${esc(t('loading'))}</div>`;
   try {
     state.board = await fetchBoard(slug);
-  } catch (e) {
+  } catch {
     root.innerHTML = `<div style="max-width:520px;margin:60px auto;text-align:center;padding:0 6vw"><p class="font-display" style="font-size:1.1rem;font-weight:800;color:var(--ink)">${esc(t('err_not_found'))}</p></div>`;
     return;
   }
@@ -1792,7 +1788,7 @@ function showAddWishModal(root, slug) {
       picked = null; preview.innerHTML = ''; URL.revokeObjectURL(url);
     });
     // The modal is tall; a fresh preview often lands below the fold — bring it in.
-    try { preview.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+    try { preview.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch { /* The preview is still visible without scrolling. */ }
   };
 
   const handleFile = async (file) => {
@@ -1818,7 +1814,7 @@ function showAddWishModal(root, slug) {
       }
       picked = resized;
       showPreview(picked.blob);
-    } catch (_) {
+    } catch {
       showFieldError(fileErr, drop, t('err_img_type'));
     } finally {
       drop.classList.remove('busy');
@@ -1878,7 +1874,7 @@ async function renderDeliver(root, slug) {
   let b;
   try {
     b = await fetchBoard(slug);
-  } catch (e) {
+  } catch {
     root.innerHTML = `
       <div style="max-width:520px;margin:80px auto;text-align:center;padding:0 6vw">
         <p class="font-display" style="font-size:1.2rem;font-weight:800;color:var(--ink)">${esc(t('err_not_found'))}</p>
@@ -2112,7 +2108,7 @@ async function exportDeliverPdf(target, title) {
 
     const safe = (title || 'otkrytka').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').trim() || 'otkrytka';
     pdf.save(`${safe}.pdf`);
-  } catch (_) {
+  } catch {
     _printFallback();
   } finally {
     // Restore every temporary mutation to the live DOM.
@@ -2127,7 +2123,7 @@ async function exportDeliverPdf(target, title) {
 function _printFallback() {
   try {
     window.print();
-  } catch (_) {
+  } catch {
     showToast(t('err_generic'));
   }
 }
@@ -2146,7 +2142,7 @@ function _cssToRgb(cssColor, fallback) {
     const d = cx.getImageData(0, 0, 1, 1).data;
     if (d[3] === 0) return fallback; // transparent → caller-supplied fallback
     return [d[0], d[1], d[2]];
-  } catch (_) {
+  } catch {
     return fallback;
   }
 }
