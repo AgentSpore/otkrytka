@@ -1,9 +1,9 @@
 """Close-out regressions:
 
-  1. Fail-closed canonical origin in production (Settings validator).
-  2. Versioned libraries are vendored same-origin (no jsdelivr) and served by the
-     static mount; index.html CSP no longer allows cdn.jsdelivr.net.
-  3. Honest delete copy (no promise of permanent/legal erasure).
+1. Fail-closed canonical origin in production (Settings validator).
+2. Versioned libraries are vendored same-origin (no jsdelivr) and served by the
+   static mount; index.html CSP no longer allows cdn.jsdelivr.net.
+3. Honest delete copy (no promise of permanent/legal erasure).
 """
 
 from pathlib import Path
@@ -15,6 +15,7 @@ from otkrytka.core.config import Settings, get_settings
 
 
 # --- 1. canonical fail-closed in production ------------------------------------
+
 
 def test_prod_env_without_canonical_fails_at_startup():
     with pytest.raises(ValidationError):
@@ -39,6 +40,7 @@ def test_prod_env_with_blank_canonical_fails():
 
 # --- 2. vendored libs, no jsdelivr ---------------------------------------------
 
+
 def _frontend_dir() -> Path:
     return Path(get_settings().frontend_dir)
 
@@ -58,15 +60,18 @@ def test_index_html_uses_local_vendor_not_jsdelivr():
     assert "/vendor/qrcode.min.js" in html
 
 
-def test_csp_drops_jsdelivr_keeps_self_and_tailwind():
+def test_csp_limits_scripts_to_local_assets_and_inline_code():
     html = (_frontend_dir() / "index.html").read_text(encoding="utf-8")
     csp_line = next(
-        line for line in html.splitlines()
+        line
+        for line in html.splitlines()
         if 'http-equiv="Content-Security-Policy"' in line
     )
     assert "cdn.jsdelivr.net" not in csp_line
     assert "'self'" in csp_line
-    assert "cdn.tailwindcss.com" in csp_line
+    assert "cdn.tailwindcss.com" not in csp_line
+    assert "'unsafe-eval'" not in csp_line
+    assert "script-src 'self' 'unsafe-inline';" in csp_line
 
 
 @pytest.mark.asyncio
@@ -78,6 +83,7 @@ async def test_static_mount_serves_vendor(client):
 
 
 # --- 3. honest delete copy -----------------------------------------------------
+
 
 def test_delete_copy_is_honest():
     app_js = (_frontend_dir() / "app.js").read_text(encoding="utf-8")
