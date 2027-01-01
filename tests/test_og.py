@@ -21,6 +21,44 @@ async def _make_board(client, title="С днём рождения, Аня!", rec
 
 
 @pytest.mark.asyncio
+async def test_public_landing_metadata(client):
+    res = await client.get("/?utm_source=sample", headers={"Host": "other.example"})
+    assert res.status_code == 200
+    assert "x-robots-tag" not in res.headers
+    title = "Коллективная открытка онлайн без регистрации — Открытка"
+    description = "Соберите тёплые слова и фото для того, кто дорог. Одна ссылка, без регистрации."
+    url = "https://otkrytka.agentspore.com/"
+    head = res.text.partition("</head>")[0]
+    assert f"<title>{title}</title>" in head
+    assert f'<meta name="description" content="{description}">' in head
+    assert head.count('rel="canonical"') == 1
+    assert f'<link rel="canonical" href="{url}">' in head
+    assert f'property="og:url" content="{url}"' in head
+    assert f'property="og:title" content="{title}"' in head
+    assert f'name="twitter:title" content="{title}"' in head
+    assert f'property="og:image" content="{url}og-image.png"' in head
+    assert "utm_source" not in head and "other.example" not in head
+
+
+@pytest.mark.asyncio
+async def test_board_resources_excluded_from_index(client, monkeypatch):
+    origin = "https://otkrytka.agentspore.com"
+    monkeypatch.setattr(get_settings(), "canonical_base_url", origin)
+    slug = await _make_board(client)
+    for path in (
+        f"/c/{slug}",
+        f"/embed/{slug}",
+        f"/og/{slug}.png",
+        f"/api/v1/boards/{slug}",
+        f"/oembed?url={origin}/c/{slug}",
+    ):
+        res = await client.get(path)
+        assert res.status_code == 200, path
+        assert res.headers.get("x-robots-tag") == "noindex, nofollow", path
+        assert b'rel="canonical"' not in res.content
+
+
+@pytest.mark.asyncio
 async def test_card_page_has_per_board_og(client):
     slug = await _make_board(client)
     res = await client.get(f"/c/{slug}")
@@ -74,7 +112,9 @@ async def test_canonical_base_url_ignores_spoofed_host(client, monkeypatch):
     # With a fixed canonical origin, a forged X-Forwarded-Host must NOT reach the
     # unfurl (host-injection / phishing defense).
     settings = get_settings()
-    monkeypatch.setattr(settings, "canonical_base_url", "https://otkrytka.agentspore.com")
+    monkeypatch.setattr(
+        settings, "canonical_base_url", "https://otkrytka.agentspore.com"
+    )
     slug = await _make_board(client)
     body = (
         await client.get(f"/c/{slug}", headers={"X-Forwarded-Host": "evil.example"})
